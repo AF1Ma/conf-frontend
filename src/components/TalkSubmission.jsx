@@ -24,7 +24,7 @@ export default function TalkSubmission({ tracks, token, speakerId, busy, setBusy
     setBusy(true);
     setError('');
     try {
-      await apiRequest('/talk-submissions', { token, method: 'POST', json: payload });
+      await apiRequest('/talk-submissions', { token, method: 'POST', json: payload }, 201);
       onSuccess();
     } catch (err) {
       setError(errorMessage(err));

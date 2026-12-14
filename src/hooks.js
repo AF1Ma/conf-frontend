@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiRequest, errorMessage } from './api';
+import { apiRequest, errorMessage, SESSION_EXPIRED_EVENT } from './api';
 
 export function readLocal(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
@@ -65,16 +65,10 @@ function readProfile(data, fallback = {}) {
 function readSession() {
   try {
     const token = sessionStorage.getItem(TOKEN_KEY) || '';
-    const required = localStorage.getItem(TOKEN_MODE_KEY) === '1';
-    const cached = readProfile({
-      userId: localStorage.getItem('userId'),
-      role: localStorage.getItem('role'),
-      fullName: localStorage.getItem('fullName'),
-      email: localStorage.getItem('email'),
-    });
-    return { token, user: token || required ? null : cached, cached };
+    // Cached profile fields never authenticate a user without a JWT.
+    return { token, user: null };
   } catch {
-    return { token: '', user: null, cached: null };
+    return { token: '', user: null };
   }
 }
 
@@ -97,28 +91,40 @@ function persistSession(token, user) {
 export function useAuth() {
   const [session, setSession] = useState(readSession);
   const [verificationError, setVerificationError] = useState('');
-  const { token, user, cached } = session;
+  const { token, user } = session;
+
+  useEffect(() => {
+    const expire = (event) => {
+      if (!token || event.detail?.token !== token) return;
+      persistSession('', null);
+      setSession({ token: '', user: null });
+      setVerificationError('Сессия истекла. Войди снова.');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, expire);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expire);
+  }, [token]);
 
   useEffect(() => {
     if (!token || user) return;
     const controller = new AbortController();
     apiRequest('/auth/me', { token, signal: controller.signal }).then((response) => {
       if (controller.signal.aborted) return;
-      const profile = readProfile(response, cached ?? {});
+      const profile = readProfile(response);
       if (!profile) throw new Error('Сервер не вернул профиль.');
       persistSession(token, profile);
-      setSession({ token, user: profile, cached: null });
+      setSession({ token, user: profile });
     }).catch((error) => {
       if (controller.signal.aborted) return;
       if ([401, 403, 404].includes(error.status)) {
         persistSession('', null);
-        setSession({ token: '', user: null, cached: null });
+        setSession({ token: '', user: null });
+        setVerificationError('Войди снова, чтобы продолжить.');
       } else {
         setVerificationError(errorMessage(error));
       }
     });
     return () => controller.abort();
-  }, [token, user, cached]);
+  }, [token, user]);
 
   return {
     token, user, verificationError,
@@ -127,9 +133,10 @@ export function useAuth() {
       const profile = readProfile(result, { email });
       if (!profile) throw new Error('Сервер не вернул идентификатор или роль пользователя.');
       const nextToken = typeof result.access_token === 'string' ? result.access_token : '';
+      if (!nextToken) throw new Error('Сервер не вернул JWT-токен для входа.');
       persistSession(nextToken, profile);
       setVerificationError('');
-      setSession({ token: nextToken, user: profile, cached: null });
+      setSession({ token: nextToken, user: profile });
     },
     async becomeOrganizer() {
       if (!user || user.role !== 'Listener') return;
@@ -137,14 +144,15 @@ export function useAuth() {
       const profile = readProfile(result, { ...user, role: 'Organizer' });
       if (!profile || profile.id !== user.id || profile.role !== 'Organizer')
         throw new Error('Сервер не подтвердил смену роли.');
-      const nextToken = typeof result?.access_token === 'string' ? result.access_token : token;
+      const nextToken = typeof result?.access_token === 'string' ? result.access_token : '';
+      if (!nextToken) throw new Error('Сервер не вернул обновлённый JWT-токен. Войди снова.');
       persistSession(nextToken, profile);
-      setSession({ token: nextToken, user: profile, cached: null });
+      setSession({ token: nextToken, user: profile });
     },
     signOut() {
       persistSession('', null);
       setVerificationError('');
-      setSession({ token: '', user: null, cached: null });
+      setSession({ token: '', user: null });
     },
   };
 }

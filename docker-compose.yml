@@ -1,8 +1,9 @@
-# Docker Compose >= 2.17 (dockerfile_inline). Keep conf-backend beside conf-frontend.
+# Docker Compose >= 2.17. Run `node scripts/setup-env.mjs` once before starting.
+# Backend develop at 5baf41c includes JWT, DashboardAuthAndTracks, Registrations and Partners.
 x-backend: &backend
-  image: science-conf-backend:final
+  image: science-conf-backend:registrations-partners
   build:
-    context: ${BACKEND_CONTEXT:-../conf-backend}
+    context: ${BACKEND_CONTEXT:-https://github.com/AF1Ma/conf-backend.git#5baf41cc8f9198841300a2c5391521299516fb4d}
     dockerfile_inline: |
       FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
       WORKDIR /src
@@ -20,9 +21,9 @@ x-backend: &backend
       CMD ["dotnet", "ConferencePlatform.Api.dll"]
   environment:
     ASPNETCORE_ENVIRONMENT: Production
-    OrganizerAccount__Email: ${ORGANIZER_EMAIL:-}
-    OrganizerAccount__Password: ${ORGANIZER_PASSWORD:-}
-    Auth__SigningKey: ${AUTH_SIGNING_KEY:-}
+    OrganizerAccount__Email: ${ORGANIZER_EMAIL:?Run node scripts/setup-env.mjs or fill ORGANIZER_EMAIL in .env}
+    OrganizerAccount__Password: ${ORGANIZER_PASSWORD:?Run node scripts/setup-env.mjs or fill ORGANIZER_PASSWORD in .env}
+    Auth__SigningKey: ${AUTH_SIGNING_KEY:?Run node scripts/setup-env.mjs or fill AUTH_SIGNING_KEY in .env}
     ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=science_conf_db;Username=postgres;Password=${POSTGRES_PASSWORD:-conference_local_demo}
 
 services:

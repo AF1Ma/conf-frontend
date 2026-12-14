@@ -170,8 +170,8 @@ export default function App() {
   const active = PAGES.find((item) => item.key === page);
   const selected = dialog?.conference;
   const profile = auth.user;
-  const isOrganizer = profile?.role === 'Organizer';
-  const isListener = profile?.role === 'Listener';
+  const isOrganizer = Boolean(auth.token && profile?.role === 'Organizer');
+  const isListener = Boolean(auth.token && profile?.role === 'Listener');
 
   return (
     <div className="app-shell">
@@ -245,6 +245,9 @@ export default function App() {
               onClick={() => setDialog({ type: 'create-conference' })}><CalendarPlus size={18} /> Создать конференцию</button>}
           </div>
 
+          {auth.verificationError && <p className="form-alert session-alert" role="alert">
+            {auth.verificationError} <button type="button" className="text-button" onClick={openProfile}>Войти</button>
+          </p>}
           {page === 'dashboard' && <>
             <Stats month={month} monthly={inMonth.length} upcoming={upcoming[0]} savedCount={saved.length} />
             <div className="dashboard-grid">
@@ -322,8 +325,10 @@ export default function App() {
         </main>
       </div>
 
-      {dialog?.type === 'auth' && <AuthModal onClose={() => setDialog(null)} onSuccess={(result, message, email) => {
-        auth.signIn(result, email); setDialog(null); notify(message);
+      {dialog?.type === 'auth' && <AuthModal onClose={() => setDialog(dialog.conference ? { type: 'conference', conference: dialog.conference } : null)} onSuccess={(result, message, email) => {
+        auth.signIn(result, email);
+        setDialog(dialog.conference ? { type: 'conference', conference: dialog.conference } : null);
+        notify(message);
       }} />}
       {dialog?.type === 'profile' && profile && <Modal id="profile-title" narrow onDismiss={() => setDialog(null)}>
         <ProfileAvatar user={profile} />
@@ -335,6 +340,7 @@ export default function App() {
       {dialog?.type === 'create-conference' && isOrganizer && <CreateConferenceModal organizerId={profile.id}
         token={auth.token} onClose={() => setDialog(null)} onCreated={conferenceCreated} />}
       {dialog?.type === 'conference' && <ConferenceDialog key={selected.id} conference={selected} token={auth.token} user={profile}
+        notify={notify} onRequireAuth={() => setDialog({ type: 'auth', conference: selected })}
         onTrackCreated={() => notify('Секция добавлена.')}
         saved={savedIds.includes(selected.id)} onSave={() => toggleSave(selected.id)} onClose={() => setDialog(null)}
         onSubmitted={() => { setDialog(null); notify('Заявка успешно отправлена на модерацию'); }} />}

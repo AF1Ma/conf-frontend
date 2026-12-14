@@ -1,4 +1,5 @@
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+export const SESSION_EXPIRED_EVENT = 'science-conferences:session-expired';
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -17,13 +18,16 @@ export async function apiRequest(path, { token, json, headers, ...options } = {}
   }
 
   const response = await fetch(API_BASE + '/api' + path, { ...options, headers: requestHeaders });
-  if (response.status === 204 && expectedStatus === undefined) return null;
+  if (response.status === 401 && token) {
+    window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT, { detail: { token } }));
+  }
+  if (response.status === 204 && (expectedStatus === undefined || expectedStatus === 204)) return null;
 
   const body = await response.json().catch(() => null);
   if (expectedStatus === undefined ? !response.ok : response.status !== expectedStatus) {
     const validation = body?.errors ? Object.values(body.errors).flat().join(' ') : '';
     const fallback = {
-      401: 'Войди в аккаунт, чтобы продолжить.',
+      401: token ? 'Сессия истекла. Войди снова.' : 'Войди в аккаунт, чтобы продолжить.',
       403: 'У аккаунта нет доступа к этому действию.',
       429: 'Слишком много попыток. Попробуй через минуту.',
     }[response.status];

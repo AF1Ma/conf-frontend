@@ -14,7 +14,7 @@ const FILTERS = [
 ];
 
 export default function ModerationPanel({ token, notify }) {
-  const { items, loading, error, reload, updateItems } = useApiList(PATH, token);
+  const { items, loading, error, status, reload, updateItems } = useApiList(token ? PATH : null, token);
   const [pending, setPending] = useState({});
   const [errors, setErrors] = useState({});
   const [filter, setFilter] = useState('all');
@@ -56,8 +56,10 @@ export default function ModerationPanel({ token, notify }) {
           aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
       </div>
       {loading && <p className="section-body muted" role="status">Загружаем заявки…</p>}
-      {error && <p className="form-alert section-body" role="alert">{error}</p>}
-      {!loading && !error && visible.length === 0 && <div className="empty-state"><ClipboardList size={26} />
+      {(!token || error) && <p className="form-alert section-body" role="alert">
+        {!token || [401, 403].includes(status) ? 'Войдите как организатор, чтобы рассматривать заявки.' : error}
+      </p>}
+      {token && !loading && !error && visible.length === 0 && <div className="empty-state"><ClipboardList size={26} />
         <h3>{items.length === 0 ? 'Заявок пока нет' : 'Нет заявок с этим статусом'}</h3>
         <p>{items.length === 0 ? 'Заявки появятся здесь после подачи доклада.' : 'Выбери другой фильтр, чтобы увидеть остальные заявки.'}</p>
       </div>}

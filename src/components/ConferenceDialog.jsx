@@ -5,15 +5,18 @@ import { useApiList } from '../hooks';
 import Modal from './Modal';
 import TalkSubmission from './TalkSubmission';
 import CreateTrackForm from './CreateTrackForm';
+import ConferenceRegistration from './ConferenceRegistration';
+import ConferencePartners from './ConferencePartners';
 
-export default function ConferenceDialog({ conference, saved, onSave, onClose, token, user, onSubmitted, onTrackCreated }) {
+export default function ConferenceDialog({ conference, saved, onSave, onClose, token, user, onSubmitted, onTrackCreated, onRequireAuth, notify }) {
   const [stage, setStage] = useState('details');
   const [busy, setBusy] = useState(false);
   const { items: tracks, loading, error, reload } = useApiList('/tracks?' +
     new URLSearchParams({ conferenceId: conference.id }));
   const submitting = stage === 'submission';
   const creatingTrack = stage === 'track';
-  const canManage = user?.role === 'Organizer' && (!conference.organizerId || String(conference.organizerId) === user.id);
+  const isOrganizer = Boolean(token && user?.role === 'Organizer');
+  const canManage = isOrganizer && String(conference.organizerId) === user.id;
 
   return (
     <Modal id="conference-title" busy={busy} onDismiss={onClose}>
@@ -42,9 +45,11 @@ export default function ConferenceDialog({ conference, saved, onSave, onClose, t
         </div>
         <h3 className="modal-section-title">О конференции</h3>
         <p className="conference-description">{conference.description || 'Описание пока не добавлено.'}</p>
+        <ConferenceRegistration key={token || 'guest'} conferenceId={conference.id} userId={user?.id} token={token}
+          busy={busy} setBusy={setBusy} onRequireAuth={onRequireAuth} notify={notify} />
         <div className="track-heading">
           <h3 className="modal-section-title"><Layers3 size={17} /> Секции</h3>
-          {canManage && <button type="button" className="text-button" onClick={() => setStage('track')}>
+          {canManage && <button type="button" className="text-button" disabled={busy} onClick={() => setStage('track')}>
             <Plus size={16} /> Добавить секцию
           </button>}
         </div>
@@ -52,11 +57,13 @@ export default function ConferenceDialog({ conference, saved, onSave, onClose, t
         {error && <p className="form-alert" role="alert">{error} <button type="button" className="text-button" onClick={reload}>Повторить</button></p>}
         {!loading && !error && tracks.length === 0 && <p className="muted">Секции пока не добавлены. Подать доклад можно, когда появится секция.</p>}
         {tracks.length > 0 && <ul className="track-list">{tracks.map((track) => <li key={track.id}>{track.name}</li>)}</ul>}
+        <ConferencePartners conferenceId={conference.id} token={token} canManage={isOrganizer}
+          busy={busy} setBusy={setBusy} notify={notify} />
         <div className="modal-actions">
-          <button type="button" className="button secondary" aria-pressed={saved} onClick={onSave}>
+          <button type="button" className="button secondary" aria-pressed={saved} disabled={busy} onClick={onSave}>
             <Bookmark size={17} fill={saved ? 'currentColor' : 'none'} /> {saved ? 'В расписании' : 'В расписание'}
           </button>
-          <button type="button" className="button primary" disabled={loading || Boolean(error) || tracks.length === 0}
+          <button type="button" className="button primary" disabled={busy || loading || Boolean(error) || tracks.length === 0}
             onClick={() => setStage('submission')}><Mic2 size={18} /> Хочу стать спикером</button>
         </div>
       </>}
