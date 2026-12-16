@@ -1,17 +1,15 @@
-# Docker Compose >= 2.17 (dockerfile_inline). Backend source is pinned for reproducibility.
+# Docker Compose >= 2.17. Run `node scripts/setup-env.mjs` once before starting.
+# Backend develop at 5baf41c includes JWT, DashboardAuthAndTracks, Registrations and Partners.
 x-backend: &backend
-  image: science-conf-backend:checkpoint
+  image: science-conf-backend:registrations-partners
   build:
-    context: https://github.com/AF1Ma/conf-backend.git#b1ba1621066ceba5fefdc302861b379120b84d6b
+    context: ${BACKEND_CONTEXT:-https://github.com/AF1Ma/conf-backend.git#5baf41cc8f9198841300a2c5391521299516fb4d}
     dockerfile_inline: |
       FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
       WORKDIR /src
       COPY . .
       WORKDIR /src/ConferencePlatform.Api
-      # Upstream uses EF Tools 10 with net8. Align build-time tooling with Npgsql 8.
-      RUN dotnet remove package Microsoft.EntityFrameworkCore.Tools \
-          && dotnet add package Microsoft.EntityFrameworkCore.Design --version 8.0.11 \
-          && dotnet tool install --tool-path /tools dotnet-ef --version 8.0.11
+      RUN dotnet tool install --tool-path /tools dotnet-ef --version 8.0.26
       RUN dotnet publish -c Release -o /out \
           && /tools/dotnet-ef migrations bundle --configuration Release --output /out/efbundle
       FROM mcr.microsoft.com/dotnet/aspnet:8.0
@@ -21,8 +19,11 @@ x-backend: &backend
       ENV ASPNETCORE_URLS=http://+:8080
       EXPOSE 8080
       CMD ["dotnet", "ConferencePlatform.Api.dll"]
-  environment: &backend-env
+  environment:
     ASPNETCORE_ENVIRONMENT: Production
+    OrganizerAccount__Email: ${ORGANIZER_EMAIL:?Run node scripts/setup-env.mjs or fill ORGANIZER_EMAIL in .env}
+    OrganizerAccount__Password: ${ORGANIZER_PASSWORD:?Run node scripts/setup-env.mjs or fill ORGANIZER_PASSWORD in .env}
+    Auth__SigningKey: ${AUTH_SIGNING_KEY:?Run node scripts/setup-env.mjs or fill AUTH_SIGNING_KEY in .env}
     ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=science_conf_db;Username=postgres;Password=${POSTGRES_PASSWORD:-conference_local_demo}
 
 services:
@@ -57,7 +58,7 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/talk-submissions"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
       interval: 10s
       timeout: 5s
       retries: 12
